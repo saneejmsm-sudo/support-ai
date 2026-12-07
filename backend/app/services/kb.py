@@ -1,8 +1,12 @@
+import hashlib
+import json
 from fastembed import TextEmbedding
 from sqlalchemy.orm import Session
+from app.core.redis_client import redis_client
 from app.models import KBArticle, KBChunk
 
 _model = None
+CACHE_SECONDS = 300
 
 
 def _get_model():
@@ -27,6 +31,11 @@ def chunk_text(text: str, size: int = 300, overlap: int = 50) -> list[str]:
     return chunks
 
 
+def clear_search_cache() -> None:
+    for key in redis_client.scan_iter("kb:search:*"):
+        redis_client.delete(key)
+
+
 def add_article(db: Session, title: str, content: str, category: str | None) -> KBArticle:
     article = KBArticle(title=title, content=content, category=category)
     db.add(article)
@@ -36,10 +45,16 @@ def add_article(db: Session, title: str, content: str, category: str | None) -> 
         db.add(KBChunk(article_id=article.id, chunk_text=text, embedding=vector))
     db.commit()
     db.refresh(article)
+    clear_search_cache()  # new article means old cached results are stale
     return article
 
 
 def search(db: Session, query: str, k: int = 5) -> list[dict]:
+    key = "kb:search:" + hashlib.md5(f"{k}:{query.strip().lower()}".encode()).hexdigest()
+    cached = redis_client.get(key)
+    if cached:
+        return json.loads(cached)
+
     qvec = embed([query])[0]
     distance = KBChunk.embedding.cosine_distance(qvec).label("distance")
     rows = (
@@ -49,7 +64,7 @@ def search(db: Session, query: str, k: int = 5) -> list[dict]:
         .limit(k)
         .all()
     )
-    return [
+    result = [
         {
             "article_id": chunk.article_id,
             "title": title,
@@ -58,3 +73,5 @@ def search(db: Session, query: str, k: int = 5) -> list[dict]:
         }
         for chunk, title, dist in rows
     ]
+    redis_client.setex(key, CACHE_SECONDS, json.dumps(result))
+    return result
