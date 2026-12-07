@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import Base, engine, get_db
 from app import models  # registers the models
-from app.api import auth
+from app.api import auth, tickets
 
 with engine.begin() as conn:
     conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
@@ -13,6 +13,7 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="AI Support Platform")
 app.include_router(auth.router)
+app.include_router(tickets.router)
 r = redis.from_url(settings.redis_url)
 
 
