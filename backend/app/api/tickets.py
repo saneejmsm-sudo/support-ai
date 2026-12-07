@@ -6,6 +6,7 @@ from app.api.auth import get_current_user, require_role
 from app.core.db import get_db
 from app.models import Ticket, User
 from app.schemas.ticket import TicketCreate, TicketOut, TicketUpdate
+from app.services.pipeline import process_ticket
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -20,6 +21,7 @@ def create_ticket(
     user: User = Depends(get_current_user),
 ):
     ticket = Ticket(customer_id=user.id, subject=data.subject, body=data.body)
+    process_ticket(db, ticket)
     db.add(ticket)
     db.commit()
     db.refresh(ticket)

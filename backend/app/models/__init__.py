@@ -1,5 +1,6 @@
 ﻿from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, Boolean
+from sqlalchemy.dialects.postgresql import ARRAY
 from app.core.db import Base
 
 
@@ -10,6 +11,14 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(20), default="customer")  # customer / agent / admin
+
+
+class Agent(Base):
+    __tablename__ = "agents"
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    skills = Column(ARRAY(String), default=list)
+    max_load = Column(Integer, default=5)
+    is_available = Column(Boolean, default=True)
 
 
 class Ticket(Base):
