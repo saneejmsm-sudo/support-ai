@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
 import { login, getTickets, getSummary, sendChat, createTicket } from "./api";
 
-const badge = (color) => ({
-  background: color, color: "white", padding: "2px 8px", borderRadius: 10, fontSize: 12,
-});
-const PRIORITY_COLORS = { critical: "#b91c1c", high: "#ea580c", medium: "#ca8a04", low: "#16a34a" };
-
 function Tickets() {
   const [tickets, setTickets] = useState([]);
   const [subject, setSubject] = useState("");
@@ -17,32 +12,49 @@ function Tickets() {
   async function submit(e) {
     e.preventDefault();
     await createTicket(subject, body);
-    setSubject(""); setBody(""); load();
+    setSubject("");
+    setBody("");
+    load();
   }
 
   return (
-    <div>
-      <form onSubmit={submit} style={{ marginBottom: 20 }}>
+    <>
+      <form className="card" onSubmit={submit}>
         <h3>New ticket</h3>
-        <input placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} style={{ width: 300 }} />
-        <br /><br />
-        <textarea placeholder="Describe your problem" value={body} onChange={(e) => setBody(e.target.value)} rows={3} style={{ width: 300 }} />
-        <br />
-        <button type="submit" disabled={!subject || !body}>Submit</button>
+        <label>Subject</label>
+        <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Short summary" />
+        <label>Description</label>
+        <textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Describe your problem" />
+        <button type="submit" disabled={!subject || !body}>Submit ticket</button>
       </form>
-      <table border="1" cellPadding="6">
-        <thead><tr><th>ID</th><th>Subject</th><th>Category</th><th>Sentiment</th><th>Priority</th><th>Status</th><th>Agent</th></tr></thead>
-        <tbody>
-          {tickets.map((t) => (
-            <tr key={t.id}>
-              <td>{t.id}</td><td>{t.subject}</td><td>{t.category}</td><td>{t.sentiment}</td>
-              <td><span style={badge(PRIORITY_COLORS[t.priority] || "#666")}>{t.priority}</span></td>
-              <td>{t.status}</td><td>{t.assigned_agent_id ?? "-"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+
+      <div className="card">
+        <h3>All tickets</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th><th>Subject</th><th>Category</th><th>Sentiment</th>
+                <th>Priority</th><th>Status</th><th>Agent</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tickets.map((t) => (
+                <tr key={t.id}>
+                  <td>#{t.id}</td>
+                  <td>{t.subject}</td>
+                  <td>{t.category}</td>
+                  <td><span className={`badge ${t.sentiment}`}>{t.sentiment}</span></td>
+                  <td><span className={`badge ${t.priority}`}>{t.priority}</span></td>
+                  <td>{t.status}</td>
+                  <td>{t.assigned_agent_id ?? "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -56,7 +68,8 @@ function Chat() {
     const text = input.trim();
     if (!text) return;
     setMessages((m) => [...m, { from: "me", text }]);
-    setInput(""); setBusy(true);
+    setInput("");
+    setBusy(true);
     try {
       const r = await sendChat(text);
       let reply = r.answer;
@@ -64,25 +77,25 @@ function Chat() {
       if (r.escalated) reply += `\n\nTicket #${r.ticket_id} created.`;
       setMessages((m) => [...m, { from: "bot", text: reply }]);
     } catch (err) {
-      setMessages((m) => [...m, { from: "bot", text: err.status === 429 ? "Too many messages, wait a minute." : "Something went wrong." }]);
+      const text = err.status === 429 ? "Too many messages, please wait a minute." : "Something went wrong.";
+      setMessages((m) => [...m, { from: "bot", text }]);
     }
     setBusy(false);
   }
 
   return (
-    <div style={{ maxWidth: 500 }}>
-      <div style={{ border: "1px solid #ccc", height: 350, overflowY: "auto", padding: 10 }}>
+    <div className="card">
+      <h3>Support chat</h3>
+      <div className="chat-box">
         {messages.map((m, i) => (
-          <div key={i} style={{ textAlign: m.from === "me" ? "right" : "left", margin: "8px 0" }}>
-            <span style={{ display: "inline-block", whiteSpace: "pre-wrap", padding: "8px 12px", borderRadius: 12, background: m.from === "me" ? "#2563eb" : "#e5e7eb", color: m.from === "me" ? "white" : "black" }}>
-              {m.text}
-            </span>
+          <div key={i} className={`msg ${m.from}`}>
+            <div className="bubble">{m.text}</div>
           </div>
         ))}
-        {busy && <div>Typing...</div>}
+        {busy && <div className="msg bot"><div className="bubble">Typing...</div></div>}
       </div>
-      <form onSubmit={send} style={{ display: "flex", gap: 8, marginTop: 8 }}>
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your question" style={{ flex: 1 }} />
+      <form className="chat-form" onSubmit={send}>
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your question..." />
         <button type="submit" disabled={busy}>Send</button>
       </form>
     </div>
@@ -92,12 +105,12 @@ function Chat() {
 function Bars({ title, rows }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <div style={{ marginBottom: 24 }}>
+    <div className="card">
       <h3>{title}</h3>
       {rows.map((r) => (
-        <div key={r.name} style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0" }}>
-          <span style={{ width: 110 }}>{r.name}</span>
-          <div style={{ background: "#2563eb", height: 16, width: `${(r.count / max) * 250}px` }} />
+        <div key={r.name} className="bar-row">
+          <span className="bar-name">{r.name}</span>
+          <div className="bar" style={{ width: `${(r.count / max) * 240 + 6}px` }} />
           <span>{r.count}</span>
         </div>
       ))}
@@ -108,21 +121,42 @@ function Bars({ title, rows }) {
 function Analytics() {
   const [s, setS] = useState(null);
   const [error, setError] = useState("");
+
   useEffect(() => {
-    getSummary().then(setS).catch((e) => setError(e.status === 403 ? "Analytics is for agents and admins only." : e.message));
+    getSummary()
+      .then(setS)
+      .catch((e) => setError(e.status === 403 ? "Analytics is for agents and admins only." : e.message));
   }, []);
-  if (error) return <p style={{ color: "red" }}>{error}</p>;
+
+  if (error) return <p className="error">{error}</p>;
   if (!s) return <p>Loading...</p>;
+
+  const stats = [
+    [s.total_tickets, "Total tickets"],
+    [s.avg_first_response_minutes ?? "n/a", "Avg first response (min)"],
+    [s.avg_resolution_minutes ?? "n/a", "Avg resolution (min)"],
+    [s.bot_deflection_percent != null ? `${s.bot_deflection_percent}%` : "n/a", `Bot deflection (${s.chat_total} chats)`],
+  ];
+
   return (
-    <div>
-      <p><b>Total tickets:</b> {s.total_tickets} | <b>Avg first response:</b> {s.avg_first_response_minutes ?? "n/a"} min | <b>Avg resolution:</b> {s.avg_resolution_minutes ?? "n/a"} min | <b>Bot deflection:</b> {s.bot_deflection_percent ?? "n/a"}% ({s.chat_total} chats)</p>
-      <Bars title="Tickets by category" rows={s.by_category} />
-      <Bars title="Tickets by priority" rows={s.by_priority} />
-      <Bars title="Sentiment" rows={s.by_sentiment} />
-      <Bars title="Status" rows={s.by_status} />
-      <Bars title="Tickets per day" rows={s.tickets_per_day} />
-      <Bars title="Open tickets per agent (id)" rows={s.agent_workload} />
-    </div>
+    <>
+      <div className="stats">
+        {stats.map(([value, label]) => (
+          <div className="stat" key={label}>
+            <div className="value">{value}</div>
+            <div className="label">{label}</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid-2">
+        <Bars title="Tickets by category" rows={s.by_category} />
+        <Bars title="Tickets by priority" rows={s.by_priority} />
+        <Bars title="Sentiment" rows={s.by_sentiment} />
+        <Bars title="Status" rows={s.by_status} />
+        <Bars title="Tickets per day" rows={s.tickets_per_day} />
+        <Bars title="Open tickets per agent (id)" rows={s.agent_workload} />
+      </div>
+    </>
   );
 }
 
@@ -135,34 +169,50 @@ export default function App() {
 
   async function handleLogin(e) {
     e.preventDefault();
-    try { await login(email, password); setError(""); setLoggedIn(true); }
-    catch (err) { setError(err.message); }
+    try {
+      await login(email, password);
+      setError("");
+      setLoggedIn(true);
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   if (!loggedIn) {
     return (
-      <form onSubmit={handleLogin} style={{ padding: 40 }}>
-        <h2>AI Support Platform - Login</h2>
-        <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} /><br /><br />
-        <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} /><br /><br />
-        <button type="submit">Login</button>
-        {error && <p style={{ color: "red" }}>{error}</p>}
-      </form>
+      <div className="login-page">
+        <form className="login-card" onSubmit={handleLogin}>
+          <h2>AI Support Platform</h2>
+          <p className="sub">Sign in to manage tickets and chat with support</p>
+          <label>Email</label>
+          <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+          <label>Password</label>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" />
+          <button className="btn-full" type="submit">Sign in</button>
+          {error && <p className="error">{error}</p>}
+        </form>
+      </div>
     );
   }
 
   return (
-    <div style={{ padding: 30, fontFamily: "sans-serif" }}>
-      <h1>AI Support Platform</h1>
-      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-        {["tickets", "chat", "analytics"].map((t) => (
-          <button key={t} onClick={() => setTab(t)} style={{ fontWeight: tab === t ? "bold" : "normal" }}>{t}</button>
-        ))}
-        <button onClick={() => { localStorage.removeItem("token"); setLoggedIn(false); }}>Logout</button>
+    <>
+      <div className="topbar">
+        <div className="brand">AI Support Platform</div>
+        <div className="nav">
+          {["tickets", "chat", "analytics"].map((t) => (
+            <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>
+          ))}
+        </div>
+        <button className="btn-ghost" onClick={() => { localStorage.removeItem("token"); setLoggedIn(false); }}>
+          Logout
+        </button>
       </div>
-      {tab === "tickets" && <Tickets />}
-      {tab === "chat" && <Chat />}
-      {tab === "analytics" && <Analytics />}
-    </div>
+      <div className="container">
+        {tab === "tickets" && <Tickets />}
+        {tab === "chat" && <Chat />}
+        {tab === "analytics" && <Analytics />}
+      </div>
+    </>
   );
 }
