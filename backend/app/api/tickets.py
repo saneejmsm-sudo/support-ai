@@ -1,63 +1,86 @@
-import json
-from fastapi import APIRouter, Depends
-from sqlalchemy import func
+﻿from datetime import datetime
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, require_role
 from app.core.db import get_db
-from app.core.redis_client import redis_client
 from app.models import Ticket, User
+from app.schemas.ticket import TicketCreate, TicketOut, TicketUpdate
+from app.services.pipeline import process_ticket
 
-router = APIRouter(prefix="/analytics", tags=["analytics"])
-CACHE_SECONDS = 60
+router = APIRouter(prefix="/tickets", tags=["tickets"])
 
-
-def _label(value):
-    return getattr(value, "value", str(value))
-
-
-def _count_by(db: Session, column):
-    rows = db.query(column, func.count(Ticket.id)).group_by(column).all()
-    return {_label(k): v for k, v in rows}
+STATUSES = {"open", "in_progress", "resolved", "closed"}
+PRIORITIES = {"low", "medium", "high", "critical"}
 
 
-@router.get("/summary")
-def summary(
+@router.post("", response_model=TicketOut, status_code=201)
+def create_ticket(
+    data: TicketCreate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    key = "analytics:summary"
-    cached = redis_client.get(key)
-    if cached:
-        return json.loads(cached)
+    ticket = Ticket(customer_id=user.id, subject=data.subject, body=data.body)
+    process_ticket(db, ticket)
+    db.add(ticket)
+    db.commit()
+    db.refresh(ticket)
+    return ticket
 
-    avg_seconds = (
-        db.query(func.avg(func.extract("epoch", Ticket.first_response_at - Ticket.created_at)))
-        .filter(Ticket.first_response_at.isnot(None))
-        .scalar()
-    )
-    per_day = (
-        db.query(func.date(Ticket.created_at), func.count(Ticket.id))
-        .group_by(func.date(Ticket.created_at))
-        .order_by(func.date(Ticket.created_at))
-        .all()
-    )
-    workload = (
-        db.query(Ticket.assigned_agent_id, func.count(Ticket.id))
-        .filter(Ticket.status == "open")
-        .group_by(Ticket.assigned_agent_id)
-        .all()
-    )
 
-    data = {
-        "total_tickets": db.query(func.count(Ticket.id)).scalar(),
-        "by_category": _count_by(db, Ticket.category),
-        "by_priority": _count_by(db, Ticket.priority),
-        "by_sentiment": _count_by(db, Ticket.sentiment),
-        "by_status": _count_by(db, Ticket.status),
-        "avg_first_response_minutes": round(float(avg_seconds) / 60, 1) if avg_seconds else None,
-        "tickets_per_day": [{"date": str(d), "count": c} for d, c in per_day],
-        "agent_workload": [{"agent_id": a, "open_tickets": c} for a, c in workload],
-    }
-    redis_client.setex(key, CACHE_SECONDS, json.dumps(data))
-    return data
+@router.get("", response_model=List[TicketOut])
+def list_tickets(
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    query = db.query(Ticket)
+    if user.role == "customer":
+        query = query.filter(Ticket.customer_id == user.id)
+    if status:
+        query = query.filter(Ticket.status == status)
+    return query.order_by(Ticket.created_at.desc()).all()
+
+
+@router.get("/{ticket_id}", response_model=TicketOut)
+def get_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    ticket = db.get(Ticket, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if user.role == "customer" and ticket.customer_id != user.id:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    return ticket
+
+
+@router.patch("/{ticket_id}", response_model=TicketOut)
+def update_ticket(
+    ticket_id: int,
+    data: TicketUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("agent", "admin")),
+):
+    ticket = db.get(Ticket, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+
+    changes = data.model_dump(exclude_unset=True)
+    if "status" in changes and changes["status"] not in STATUSES:
+        raise HTTPException(status_code=400, detail=f"status must be one of {sorted(STATUSES)}")
+    if "priority" in changes and changes["priority"] not in PRIORITIES:
+        raise HTTPException(status_code=400, detail=f"priority must be one of {sorted(PRIORITIES)}")
+
+    for field, value in changes.items():
+        setattr(ticket, field, value)
+
+    if ticket.first_response_at is None:
+        ticket.first_response_at = datetime.utcnow()
+    if changes.get("status") == "resolved":
+        ticket.resolved_at = datetime.utcnow()
+
+    db.commit()
+    db.refresh(ticket)
+    return ticket
