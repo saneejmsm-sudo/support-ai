@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+﻿from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models import Ticket, User
 from app.services import kb
@@ -73,7 +73,7 @@ def answer_message(db: Session, user: User, message: str) -> dict:
 
     return {
         "answer": generate_answer(message, relevant),
-        "sources": sorted({c["title"] for c in relevant}),
+        "sources": sorted({c["title"] for c in relevant if c["score"] >= relevant[0]["score"] - 0.05}),
         "escalated": False,
         "ticket_id": None,
     }
