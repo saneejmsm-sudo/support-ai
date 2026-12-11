@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+﻿import Dashboard from "./Dashboard";
+import { useEffect, useState } from "react";
 import { login, getTickets, getSummary, sendChat, createTicket } from "./api";
 
 function Tickets() {
@@ -222,8 +223,9 @@ export default function App() {
       <div className="container">
         {tab === "tickets" && <Tickets />}
         {tab === "chat" && <Chat />}
-        {tab === "analytics" && <Analytics />}
+        {tab === "analytics" && <Dashboard />}
       </div>
     </>
   );
 }
+
