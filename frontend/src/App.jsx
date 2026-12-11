@@ -1,20 +1,29 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { login, getTickets, getSummary, sendChat, createTicket } from "./api";
 
 function Tickets() {
   const [tickets, setTickets] = useState([]);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
   const load = () => getTickets().then(setTickets).catch(() => {});
   useEffect(() => { load(); }, []);
 
   async function submit(e) {
     e.preventDefault();
-    await createTicket(subject, body);
-    setSubject("");
-    setBody("");
-    load();
+    setMessage("");
+    setError("");
+    try {
+      const t = await createTicket(subject, body);
+      setMessage(`Ticket #${t.id} created: ${t.category}, ${t.sentiment}, priority ${t.priority}`);
+      setSubject("");
+      setBody("");
+      load();
+    } catch (err) {
+      setError(`Could not create the ticket (${err.message}). Is the backend running?`);
+    }
   }
 
   return (
@@ -26,6 +35,8 @@ function Tickets() {
         <label>Description</label>
         <textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Describe your problem" />
         <button type="submit" disabled={!subject || !body}>Submit ticket</button>
+        {message && <p style={{ color: "#15803d", marginTop: 12 }}>{message}</p>}
+        {error && <p className="error">{error}</p>}
       </form>
 
       <div className="card">
@@ -77,8 +88,8 @@ function Chat() {
       if (r.escalated) reply += `\n\nTicket #${r.ticket_id} created.`;
       setMessages((m) => [...m, { from: "bot", text: reply }]);
     } catch (err) {
-      const text = err.status === 429 ? "Too many messages, please wait a minute." : "Something went wrong.";
-      setMessages((m) => [...m, { from: "bot", text }]);
+      const msg = err.status === 429 ? "Too many messages, please wait a minute." : "Something went wrong.";
+      setMessages((m) => [...m, { from: "bot", text: msg }]);
     }
     setBusy(false);
   }

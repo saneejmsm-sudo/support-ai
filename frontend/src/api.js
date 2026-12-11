@@ -1,4 +1,4 @@
-const API = "http://localhost:8000";
+﻿const API = "http://localhost:8000";
 
 function authHeaders() {
   return { Authorization: `Bearer ${localStorage.getItem("token")}` };
@@ -9,6 +9,10 @@ async function request(path, options = {}) {
     ...options,
     headers: { ...authHeaders(), ...(options.headers || {}) },
   });
+  if (res.status === 401) {
+    localStorage.removeItem("token");
+    window.location.reload();
+  }
   if (!res.ok) {
     const err = new Error(`Request failed: ${res.status}`);
     err.status = res.status;
