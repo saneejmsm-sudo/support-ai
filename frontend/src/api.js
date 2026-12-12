@@ -35,6 +35,7 @@ export async function login(email, password) {
   localStorage.setItem("token", data.access_token);
 }
 
+export const getMe = () => request("/auth/me");
 export const getTickets = () => request("/tickets");
 export const getSummary = () => request("/analytics/summary");
 export const sendChat = (message) =>
@@ -49,7 +50,3 @@ export const createTicket = (subject, body) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ subject, body }),
   });
-
-export const getMe = () => request("/auth/me");
-
-export const getMe = () => request("/auth/me");
