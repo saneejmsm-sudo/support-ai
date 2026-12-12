@@ -49,3 +49,7 @@ export const createTicket = (subject, body) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ subject, body }),
   });
+
+export const getMe = () => request("/auth/me");
+
+export const getMe = () => request("/auth/me");
